@@ -123,8 +123,7 @@ export function AdminLogin() {
 
           {showDemo && (
             <p className="login-demo">
-              <strong>Demo mode.</strong> The password is <code>christie-admin</code>. Set{' '}
-              <code>ADMIN_PASSWORD</code> and <code>ADMIN_SECRET</code> in your environment before going live.
+              <strong>Demo mode.</strong> The password is <code>christie-admin</code>.
             </p>
           )}
 
