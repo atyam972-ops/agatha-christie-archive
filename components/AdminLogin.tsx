@@ -11,6 +11,7 @@ export function AdminLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [showDemo, setShowDemo] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -20,7 +21,9 @@ export function AdminLogin() {
         if (!alive) return;
         if (data.authenticated) {
           router.replace('/admin');
+          return;
         }
+        setShowDemo(Boolean(data.usingDefaultPassword));
       })
       .catch(() => {
         /* ignore; user can still try to sign in */
@@ -117,6 +120,13 @@ export function AdminLogin() {
               {loading || checking ? 'Checking…' : 'Open the dashboard'}
             </button>
           </form>
+
+          {showDemo && (
+            <p className="login-demo">
+              <strong>Demo mode.</strong> The password is <code>christie-admin</code>. Set{' '}
+              <code>ADMIN_PASSWORD</code> and <code>ADMIN_SECRET</code> in your environment before going live.
+            </p>
+          )}
 
           <p className="login-fine">
             Protected by a signed, HTTP-only session cookie. Sessions last seven days.
