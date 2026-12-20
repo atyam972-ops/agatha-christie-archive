@@ -39,6 +39,9 @@ export function JournalView() {
             href={`/journal/${item.id}`}
             className={`clip-card${idx === 0 ? ' clip-featured' : ''}`}
           >
+            <div className="clip-image">
+              <img src={item.image} alt={item.image_alt} loading={idx === 0 ? 'eager' : 'lazy'} />
+            </div>
             <div className="clip-top">
               <span className="clip-cat">{item.category}</span>
               <span className="clip-date">{item.date_label}</span>
@@ -56,6 +59,11 @@ export function JournalView() {
           </Link>
         ))}
       </section>
+
+      <p className="journal-credits">
+        Photographs and illustrations come from Wikimedia Commons and other free archives. Photographer and licence
+        appear on each clipping.
+      </p>
 
       <section className="journal-cta">
         <div>

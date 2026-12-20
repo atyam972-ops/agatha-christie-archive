@@ -40,6 +40,13 @@ export function JournalArticle({ slug }: { slug: string }) {
           <p className="clip-article-standfirst">{item.standfirst}</p>
         </header>
 
+        <figure className="clip-figure">
+          <div className="clip-figure-frame">
+            <img src={item.image} alt={item.image_alt} loading="eager" />
+          </div>
+          <figcaption>{item.image_credit}</figcaption>
+        </figure>
+
         <div className="clip-article-body">
           <div className="clip-text">
             {item.body.map((p, i) => (
@@ -62,6 +69,9 @@ export function JournalArticle({ slug }: { slug: string }) {
               <h3>{lang === 'ar' ? 'قصاصات أخرى' : 'More clippings'}</h3>
               {more.map(m => (
                 <Link key={m.id} href={`/journal/${m.id}`}>
+                  <span className="more-thumb" aria-hidden="true">
+                    <img src={m.image} alt="" loading="lazy" />
+                  </span>
                   <small>
                     {m.date_label} <i>·</i> {m.category}
                   </small>

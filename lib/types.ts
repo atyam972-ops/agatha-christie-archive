@@ -81,6 +81,9 @@ export type JournalEntry = {
   standfirst: string;
   body: string[];
   source: string;
+  image: string;
+  image_alt: string;
+  image_credit: string;
 };
 
 export type JournalSeed = {
@@ -99,6 +102,9 @@ export type JournalSeed = {
   body_en: string;
   body_ar: string;
   source: string;
+  image: string;
+  image_alt_en: string;
+  image_credit: string;
 };
 
 export const FREE_SHIPPING_THRESHOLD = 75;

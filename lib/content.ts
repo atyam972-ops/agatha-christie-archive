@@ -307,7 +307,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'موظفة صيدلية سابقة من توركواي تنشر أول رواية بوليسية لها، وتقدّم شرطيًا بلجيكيًا متقاعدًا يُدعى هيركول بوارو.',
     body_en: 'The Mysterious Affair at Styles was published in the United States by John Lane in October 1920; The Bodley Head followed in Britain on 21 January 1921. Its author, Agatha Christie, had written the book during the First World War while working in a Torquay hospital dispensary. The plot turns on a poisoning in a country house, and its detective, Hercule Poirot, was inspired partly by Belgian refugees living near her in Devon.',
     body_ar: 'صدرت «جريمة في منزل ستايلز» في الولايات المتحدة عن دار جون لين في أكتوبر 1920، ثم في بريطانيا عن «ذي بودلي هيد» في 21 يناير 1921. كتبت مؤلفتها أغاثا كريستي الرواية خلال الحرب العالمية الأولى أثناء عملها في صيدلية مستشفى توركواي. تدور الحبكة حول جريمة تسميم في منزل ريفي، وقد استلهمت شخصية محققها هيركول بوارو جزئيًا من اللاجئين البلجيكيين الذين عاشوا قربها في ديفون.',
-    source: 'Agatha Christie Ltd · The Bodley Head / John Lane'
+    source: 'Agatha Christie Ltd · The Bodley Head / John Lane',
+    image: '/journal/styles-1920.jpg',
+    image_alt_en: 'American first-edition cover of The Mysterious Affair at Styles, John Lane, 1920.',
+    image_credit: 'First-edition cover, John Lane, 1920 · Public domain / Wikimedia Commons'
   },
   {
     slug: 'disappearance-1926',
@@ -324,7 +327,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'بعد أحد عشر يومًا من اختفائها من منزلها في ساري، يُتعرّف على الروائية في منتجع صحي في يوركشاير.',
     body_en: 'Agatha Christie left her home in Sunningdale on the evening of 3 December 1926. Her Morris car was found abandoned the next morning at Newlands Corner, near Guildford, and a nationwide search followed. On 14 December she was recognised at the Swan Hydropathic Hotel in Harrogate, where she had registered under the name “Theresa Neele”. She later said she had suffered memory loss. The police file on the case survives at The National Archives (HO 45/25904); Agatha and Archie Christie divorced in 1928.',
     body_ar: 'غادرت أغاثا كريستي منزلها في سنينغديل مساء 3 ديسمبر 1926. وعُثر على سيارتها من طراز موريس مهجورة في صباح اليوم التالي عند نيولاندز كورنر قرب غيلدفورد، وبدأ بحث وطني واسع. وفي 14 ديسمبر جرى التعرّف عليها في فندق «سوان هيدروباثيك» في هارغيت حيث سجّلت باسم «تيريزا نيل». قالت لاحقًا إنها كانت تعاني فقدان الذاكرة. ولا يزال ملف الشرطة الخاص بالقضية محفوظًا في الأرشيف الوطني البريطاني (HO 45/25904)، وقد انفصلت أغاثا وآرتشي كريستي عام 1928.',
-    source: 'The National Archives, HO 45/25904'
+    source: 'The National Archives, HO 45/25904',
+    image: '/journal/disappearance-1926.jpg',
+    image_alt_en: 'Front page of the Daily Herald, 15 December 1926, with the headline Mrs. Christie found at Harrogate.',
+    image_credit: 'Daily Herald, 15 December 1926 · Public domain / Wikimedia Commons'
   },
   {
     slug: 'mallowan-wedding-1930',
@@ -341,7 +347,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'الروائية تتزوج عالم الآثار الذي التقته في حفريات «أور»، وهو أصغر منها بأربعة عشر عامًا.',
     body_en: 'Agatha Christie married Max Mallowan at St Cuthbert’s Church in Edinburgh on 11 September 1930. They had met earlier that year at the archaeological site of Ur in Iraq. Mallowan was fourteen years younger than Christie, and the marriage lasted until her death in 1976. She accompanied him on excavations in Iraq and Syria for much of the next three decades, and the landscapes of the Middle East entered her novels, including Murder in Mesopotamia (1936), Death on the Nile (1937) and Appointment with Death (1938).',
     body_ar: 'تزوجت أغاثا كريستي ماكس مالوان في كنيسة القديس كوثبرت في إدنبرة في 11 سبتمبر 1930. كانا قد التقيا في وقت سابق من العام نفسه في موقع «أور» الأثري في العراق. كان مالوان أصغر من كريستي بأربعة عشر عامًا، واستمر الزواج حتى وفاتها عام 1976. رافقته في حفريات العراق وسوريا في معظم العقود الثلاثة التالية، فدخلت مشاهد الشرق الأوسط إلى رواياتها مثل «جريمة في بلاد الرافدين» (1936) و«جريمة على النيل» (1937) و«موعد مع الموت» (1938).',
-    source: 'Agatha Christie Ltd · official biography'
+    source: 'Agatha Christie Ltd · official biography',
+    image: '/journal/mallowan-wedding-1930.jpg',
+    image_alt_en: 'The gold-mosaic side chapel of St Cuthbert’s Church, Edinburgh, where Agatha Christie married Max Mallowan in 1930.',
+    image_credit: 'Photo: Stephencdickson, 2014 · CC BY-SA 4.0 / Wikimedia Commons'
   },
   {
     slug: 'orient-express-1934',
@@ -358,7 +367,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'دار كولينز كرايم كلوب تنشر لغز القطار المحاصر بالثلوج، وبوارو بين اثني عشر مشتبهًا ولا مخرج.',
     body_en: 'Murder on the Orient Express was published in Britain by Collins Crime Club on 1 January 1934; the American edition, titled Murder in the Calais Coach, followed on 28 February 1934. A snowdrift halts the train, an American passenger is found stabbed twelve times in a locked compartment, and Poirot must work out which of the passengers is responsible. The novel remains one of Christie’s most celebrated puzzles and has been adapted for stage, film and television around the world.',
     body_ar: 'نُشرت «جريمة في قطار الشرق السريع» في بريطانيا عن دار كولينز كرايم كلوب في 1 يناير 1934، ثم صدرت الطبعة الأمريكية بعنوان «جريمة في عربة كاليه» في 28 فبراير 1934. توقف عاصفة ثلجية القطار، ويُعثر على مسافر أمريكي مطعونًا اثنتي عشرة طعنة في مقصورة مغلقة، وعلى بوارو أن يكتشف أي الركاب مسؤول. لا تزال الرواية من أشهر ألغاز كريستي، وقد اقتبست للمسرح والسينما والتلفزيون حول العالم.',
-    source: 'Collins Crime Club · Agatha Christie Ltd'
+    source: 'Collins Crime Club · Agatha Christie Ltd',
+    image: '/journal/orient-express-1934.jpg',
+    image_alt_en: 'Route map of the Simplon-Orient-Taurus Express from a 1930 brochure, showing the rail lines across Europe and the Middle East.',
+    image_credit: 'Brochure by J. Barreau & Cie., c. 1930 · Public domain / Wikimedia Commons'
   },
   {
     slug: 'and-then-there-were-none-1939',
@@ -375,7 +387,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'صدور «ثم لم يبقَ أحد» وأوروبا على حافة الحرب: أنشودة أطفال، وعشرة ضيوف، وقاتل بينهم.',
     body_en: 'And Then There Were None was published in the United Kingdom by Collins Crime Club on 6 November 1939. Ten strangers are invited to an island off the Devon coast by letters, jobs and holiday offers; their host never appears, and one by one they die in ways foretold by a nursery rhyme. The novel is among the best-selling mystery books ever written and has been adapted many times for stage and screen.',
     body_ar: 'صدرت «ثم لم يبقَ أحد» في المملكة المتحدة عن دار كولينز كرايم كلوب في 6 نوفمبر 1939. يُدعى عشرة غرباء إلى جزيرة قبالة ساحل ديفون عبر رسائل ووظائف وعروض عطلة، ولا يظهر مضيفهم أبدًا، ثم يموتون واحدًا تلو الآخر بالطريقة التي تنبأت بها أنشودة أطفال. تُعدّ الرواية من أكثر الكتب البوليسية مبيعًا في التاريخ، واقتبست مرارًا للمسرح والشاشة.',
-    source: 'Collins Crime Club · Agatha Christie Ltd'
+    source: 'Collins Crime Club · Agatha Christie Ltd',
+    image: '/journal/and-then-there-were-none-1939.jpg',
+    image_alt_en: 'Burgh Island and its hotel seen across the water from the Devon mainland.',
+    image_credit: 'Photo: Mick Knapton, 2006 · CC BY-SA 3.0 / Wikimedia Commons'
   },
   {
     slug: 'mousetrap-1952',
@@ -392,7 +407,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'بعد عرض أول في نوتنغهام في أكتوبر، تصل مسرحية كريستي إلى مسرح السفارات في لندن.',
     body_en: 'Agatha Christie’s The Mousetrap opened at the Ambassadors Theatre in London’s West End on 25 November 1952, following its world premiere at the Theatre Royal, Nottingham, on 6 October 1952. Set in a snowed-in guest house, the play has become the longest continuously running production in the history of London theatre. Audiences are famously asked not to reveal the identity of the murderer after the final curtain.',
     body_ar: 'افتُتحت مسرحية «المصيدة» لأغاثا كريستي في مسرح السفارات بمنطقة ويست إند في لندن في 25 نوفمبر 1952، بعد عرضها العالمي الأول في مسرح رويال بنوتنغهام في 6 أكتوبر 1952. تدور أحداثها في بيت ضيافة معزول بالثلوج، وأصبحت أطول عرض مسرحي متواصل في تاريخ مسرح لندن. ويُطلب من الجمهور بعد انتهاء العرض عدم كشف هوية القاتل.',
-    source: 'The Mousetrap · official history'
+    source: 'The Mousetrap · official history',
+    image: '/journal/mousetrap-1952.jpg',
+    image_alt_en: 'The facade of St Martin’s Theatre in London, with the theatre sign and the Mousetrap marquee.',
+    image_credit: 'Photo: MrsEllacott, 2014 · CC BY-SA 3.0 / Wikimedia Commons'
   },
   {
     slug: 'grand-master-1955',
@@ -409,7 +427,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'مبتكرة بوارو والآنسة ماربل تصبح أول حاصلة على أعلى وسام من رابطة كتّاب الجريمة الأمريكية.',
     body_en: 'The Mystery Writers of America named Agatha Christie its first Grand Master in 1955. The award had been established in 1954 to honour writers who have made a lasting contribution to mystery fiction. Christie’s fellow Grand Masters would come to include Raymond Chandler, Graham Greene, John le Carré and Ruth Rendell.',
     body_ar: 'اختارت رابطة كتّاب الجريمة الأمريكية أغاثا كريستي كأول «أستاذ كبير» عام 1955. كان الوسام قد أُنشئ عام 1954 لتكريم الكتّاب الذين أسهموا إسهامًا دائمًا في أدب الجريمة. ومن بين الحاصلين عليه لاحقًا رايموند تشاندلر وغراهام غرين وجون لو كاريه وروث رندل.',
-    source: 'Mystery Writers of America · Grand Masters list'
+    source: 'Mystery Writers of America · Grand Masters list',
+    image: '/journal/grand-master-1955.jpg',
+    image_alt_en: 'Agatha Christie arriving at Schiphol Airport, Amsterdam, with her husband Max Mallowan, 1964.',
+    image_credit: 'Photo: Joop van Bilsen / Anefo, 1964 · CC0 / Wikimedia Commons'
   },
   {
     slug: 'cbe-1956',
@@ -426,7 +447,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'الروائية تُمنح رتبة قائد في وسام الإمبراطورية البريطانية ضمن أوسمة العام الجديد 1956.',
     body_en: 'The London Gazette of 2 January 1956 announced that Agatha Christie had been appointed a Commander of the Order of the British Empire (CBE) in the New Year Honours. By then she was already one of Britain’s best-known writers, with The Mousetrap running in the West End and Poirot and Miss Marple familiar names in homes around the world.',
     body_ar: 'أعلنت صحيفة «لندن غازيت» في 2 يناير 1956 منح أغاثا كريستي رتبة قائد في وسام الإمبراطورية البريطانية (CBE) ضمن أوسمة العام الجديد. كانت حينها من أشهر الكتّاب في بريطانيا، فمسرحيتها «المصيدة» تُعرض في ويست إند، وبوارو والآنسة ماربل اسمان مألوفان في بيوت حول العالم.',
-    source: 'The London Gazette, issue 40669'
+    source: 'The London Gazette, issue 40669',
+    image: '/journal/cbe-1956.jpg',
+    image_alt_en: 'Close-up of the star of a Commander of the Order of the British Empire (CBE).',
+    image_credit: 'Photo: Daderot, 2010 · Public domain / Wikimedia Commons'
   },
   {
     slug: 'witness-film-1957',
@@ -443,7 +467,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'فيلم بيلي وايلدر المقتبس من مسرحية كريستي القضائية يُعرض أولًا في لوس أنجلوس، وبطولة مارلين ديتريش وتشارلز لوتون.',
     body_en: 'Billy Wilder’s film of Witness for the Prosecution had its premiere in Los Angeles on 17 December 1957, with a general American release in February 1958 and a British release later that year. Christie’s play had first opened in 1953. The film starred Charles Laughton, Tyrone Power and Marlene Dietrich and received six Academy Award nominations, including Best Picture and Best Director.',
     body_ar: 'عُرض فيلم بيلي وايلدر المقتبس من «شاهد الادعاء» لأول مرة في لوس أنجلوس في 17 ديسمبر 1957، ثم طرح عمومًا في الولايات المتحدة في فبراير 1958 وفي بريطانيا في وقت لاحق من العام نفسه. كانت مسرحية كريستي قد عُرضت أول مرة عام 1953. قام ببطولة الفيلم تشارلز لوتون وتايرون باور ومارلين ديتريش، وحصل على ستة ترشيحات لجوائز الأوسكار منها أفضل فيلم وأفضل مخرج.',
-    source: 'AFI Catalog of Feature Films'
+    source: 'AFI Catalog of Feature Films',
+    image: '/journal/witness-film-1957.jpg',
+    image_alt_en: 'Agatha Christie and Patricia Jessel reading a script during rehearsals for Witness for the Prosecution, 1953.',
+    image_credit: 'United Press, 1953 · Public domain / Wikimedia Commons'
   },
   {
     slug: 'dbe-1971',
@@ -460,7 +487,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'كريستي تُمنح لقب قائدة فرسان وسام الإمبراطورية البريطانية (DBE) ضمن أوسمة العام الجديد 1971.',
     body_en: 'The London Gazette of 1 January 1971 announced that Agatha Christie had been appointed a Dame Commander of the Order of the British Empire (DBE) in the New Year Honours. She was then eighty years old and still writing; her final Poirot novel, Curtain, and her last Miss Marple novel, Sleeping Murder, would be published after her death in 1976.',
     body_ar: 'أعلنت صحيفة «لندن غازيت» في 1 يناير 1971 منح أغاثا كريستي لقب قائدة فرسان وسام الإمبراطورية البريطانية (DBE) ضمن أوسمة العام الجديد. كانت حينها في الثمانين من عمرها ولا تزال تكتب؛ وقد نُشرت روايتها الأخيرة لبوارو «الستارة» وآخر روايات الآنسة ماربل «جريمة نائمة» بعد وفاتها عام 1976.',
-    source: 'The London Gazette, issue 45262'
+    source: 'The London Gazette, issue 45262',
+    image: '/journal/dbe-1971.jpg',
+    image_alt_en: 'Portrait of Agatha Christie at Schiphol Airport, Amsterdam, in 1964, wearing a floral hat and glasses.',
+    image_credit: 'Photo: Joop van Bilsen / Anefo, 1964 · CC0 / Wikimedia Commons'
   },
   {
     slug: 'obituary-1976',
@@ -477,7 +507,10 @@ const J: JournalSeed[] = [
     standfirst_ar: 'الكاتبة البوليسية الأوسع انتشارًا في العالم ترحل في منزلها بأوكسفوردشاير، وتترك بوارو والآنسة ماربل خالدين على الورق.',
     body_en: 'Agatha Christie died at Winterbrook House in Wallingford, Oxfordshire, on 12 January 1976, aged 85. She was buried at St Mary’s churchyard in Cholsey. Her final Poirot novel, Curtain, and her last Miss Marple novel, Sleeping Murder, were published later that year. Her books have sold more than two billion copies and have been translated into more than one hundred languages.',
     body_ar: 'توفيت أغاثا كريستي في منزلها «وينتربروك هاوس» في والينغفورد بأوكسفوردشاير في 12 يناير 1976 عن عمر يناهز 85 عامًا، ودُفنت في مقبرة كنيسة القديسة مريم في تشولسي. نُشرت روايتها الأخيرة لبوارو «الستارة» وآخر روايات الآنسة ماربل «جريمة نائمة» في وقت لاحق من العام نفسه. بيع من كتبها أكثر من ملياري نسخة، وتُرجمت إلى أكثر من مائة لغة.',
-    source: 'BBC News · Agatha Christie Ltd'
+    source: 'BBC News · Agatha Christie Ltd',
+    image: '/journal/obituary-1976.jpg',
+    image_alt_en: 'Agatha Christie’s gravestone in the churchyard of St Mary’s, Cholsey, Oxfordshire.',
+    image_credit: 'Photo: Steve Daniels / Geograph, 2013 · CC BY-SA 2.0'
   }
 ];
 
@@ -492,7 +525,10 @@ export const JOURNAL: Record<Lang, JournalEntry[]> = {
     headline: j.headline_en,
     standfirst: j.standfirst_en,
     body: j.body_en.split('\n\n'),
-    source: j.source
+    source: j.source,
+    image: j.image,
+    image_alt: j.image_alt_en,
+    image_credit: j.image_credit
   })),
   ar: J.map(j => ({
     id: j.slug,
@@ -502,7 +538,10 @@ export const JOURNAL: Record<Lang, JournalEntry[]> = {
     headline: j.headline_ar,
     standfirst: j.standfirst_ar,
     body: j.body_ar.split('\n\n'),
-    source: j.source
+    source: j.source,
+    image: j.image,
+    image_alt: j.image_alt_en,
+    image_credit: j.image_credit
   }))
 };
 
