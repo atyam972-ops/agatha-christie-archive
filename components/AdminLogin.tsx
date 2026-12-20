@@ -69,7 +69,7 @@ export function AdminLogin() {
       <div className="login-shell">
         <section className="login-art">
           <div className="login-art-bg" aria-hidden="true">
-            <span>كريستي</span>
+            <span>CHRISTIE</span>
           </div>
           <div className="login-brand">
             <BrandLogo variant="light" />

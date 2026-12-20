@@ -8,6 +8,7 @@ import { useCart } from './CartProvider';
 import { UI, tx, type UIKey } from '@/lib/i18n';
 import { money } from '@/lib/format';
 import { lockScroll, unlockScroll } from '@/lib/scroll-lock';
+import { coverVars, getCoverStyle } from '@/lib/cover';
 import type { Book } from '@/lib/types';
 
 function mod(n: number, m: number): number {
@@ -86,6 +87,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dims, setDims] = useState({ vw: 1440, vh: 900 });
+  const [preview, setPreview] = useState<{ id: number; index: number; left: number; top: number } | null>(null);
 
   const shelfRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -110,6 +112,20 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   const suppressRef = useRef(false);
   const suppressTimer = useRef<number | null>(null);
   const wheelTimer = useRef<number | null>(null);
+  const previewTimer = useRef<number | null>(null);
+
+  const hidePreview = useCallback((delay = 0) => {
+    if (previewTimer.current) window.clearTimeout(previewTimer.current);
+    previewTimer.current = null;
+    if (delay <= 0) {
+      setPreview(null);
+      return;
+    }
+    previewTimer.current = window.setTimeout(() => {
+      previewTimer.current = null;
+      setPreview(null);
+    }, delay);
+  }, []);
 
   const geom = useMemo(() => {
     const mobile = dims.vw < 720;
@@ -168,7 +184,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       if (tot > 0 && len > 0) {
         let s = sRef.current;
         let T = tRef.current;
-        const k = draggingRef.current ? 18 : 5.2;
+        const k = draggingRef.current ? 26 : 10.5;
         s += (T - s) * (1 - Math.exp(-k * dt));
         if (Math.abs(T - s) < 1e-4) s = T;
 
@@ -211,8 +227,8 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
           }
         }
         const tilt = tiltRef.current;
-        tilt.x += (targetTiltX - tilt.x) * (1 - Math.exp(-7 * dt));
-        tilt.y += (targetTiltY - tilt.y) * (1 - Math.exp(-7 * dt));
+        tilt.x += (targetTiltX - tilt.x) * (1 - Math.exp(-12 * dt));
+        tilt.y += (targetTiltY - tilt.y) * (1 - Math.exp(-12 * dt));
 
         const halfW = (rect?.width ?? window.innerWidth) / 2;
         const lifts = liftRef.current;
@@ -231,7 +247,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
 
           const hovered = hoveredRef.current === v && Math.abs(r) > 0.5;
           const prevLift = lifts[v] ?? 0;
-          const lift = prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-12 * dt));
+          const lift = prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-20 * dt));
           lifts[v] = lift;
 
           const o = smoothstep(1 - Math.abs(r));
@@ -299,6 +315,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       document.documentElement.removeEventListener('mouseleave', onLeave);
       if (suppressTimer.current) window.clearTimeout(suppressTimer.current);
       if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
+      if (previewTimer.current) window.clearTimeout(previewTimer.current);
     };
   }, []);
 
@@ -325,18 +342,49 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   }, [detailOpen, focusIndex]);
 
   const book = books[mod(active, Math.max(1, n))] ?? null;
+  const previewBook = preview ? books[preview.index] ?? null : null;
   const title = book ? titleOf(book, lang) : '';
-  const altTitle = book ? (lang === 'ar' ? book.title_en : book.title_ar) : '';
   const series = book ? seriesOf(book, lang) : '';
   const synopsis = book ? (lang === 'ar' ? book.synopsis_ar || book.synopsis_en : book.synopsis_en) : '';
   const trivia = book ? (lang === 'ar' ? book.trivia_ar || book.trivia_en : book.trivia_en) : '';
 
   function step(dir: number) {
     if (n === 0) return;
+    hidePreview(0);
     tRef.current = Math.round(tRef.current) + dir;
   }
 
+  function showPreview(v: number, el: HTMLElement) {
+    const len = countRef.current;
+    const tot = totalRef.current;
+    if (len <= 0 || tot <= 0 || draggingRef.current || detailOpenRef.current) return;
+    if (window.innerWidth < 860) return;
+    const r = wrapR(v - sRef.current, tot);
+    const isActive = Math.abs(r) < 0.5;
+    const face = el.querySelector<HTMLElement>(isActive ? '.shelf-face-cv' : '.shelf-face-sp');
+    if (!face) return;
+    const rect = face.getBoundingClientRect();
+    if (rect.width < 2) return;
+    const bookIndex = mod(v, len);
+    const W = window.innerWidth < 1120 ? 290 : 318;
+    const Hh = 188;
+    const margin = 12;
+    let left = rect.right + 14;
+    if (left + W > window.innerWidth - margin) left = rect.left - W - 14;
+    if (left < margin) {
+      left = clamp(rect.left + rect.width / 2 - W / 2, margin, Math.max(margin, window.innerWidth - W - margin));
+    }
+    const top = clamp(rect.top + rect.height / 2 - Hh / 2, 78, Math.max(78, window.innerHeight - Hh - margin));
+    const next = { id: books[bookIndex].id, index: bookIndex, left: Math.round(left), top: Math.round(top) };
+    if (previewTimer.current) window.clearTimeout(previewTimer.current);
+    previewTimer.current = null;
+    setPreview(prev =>
+      prev && prev.id === next.id && prev.left === next.left && prev.top === next.top ? prev : next
+    );
+  }
+
   function selectFromTimeline(index: number) {
+    hidePreview(0);
     focusIndex(index);
   }
 
@@ -350,12 +398,14 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   }
 
   function openDetailFor(index: number) {
+    hidePreview(0);
     focusIndex(index);
     setDetailOpen(true);
   }
 
   function onTapeClick(v: number) {
     if (suppressRef.current || detailOpenRef.current) return;
+    hidePreview(0);
     const len = countRef.current;
     const tot = totalRef.current;
     if (len <= 0 || tot <= 0) return;
@@ -372,6 +422,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     if (detailOpenRef.current) return;
     const target = e.target as HTMLElement;
     if (target.closest('.shelf-arrow')) return;
+    hidePreview(0);
     draggingRef.current = true;
     setDragging(true);
     dragStartRef.current = { x: e.clientX, t: tRef.current, moved: false };
@@ -392,6 +443,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
 
   function onWheel(e: React.WheelEvent<HTMLDivElement>) {
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 8) return;
+    hidePreview(0);
     const g = geomRef.current;
     tRef.current += (e.deltaX / (g.ws + g.gap)) * 0.5;
     if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
@@ -436,46 +488,25 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     c => c.index >= 0
   );
 
-  const copy =
-    lang === 'ar'
-      ? {
-          kicker: 'أغاثا كريستي · 1890 — 1976',
-          heroLede: 'أربع عشرة رواية من العصر الذهبي للقصة البوليسية. اسحب الرفّ، وافتح غلافًا، واطلب نسختك.',
-          notesKicker: 'العصر الذهبي على رفٍّ واحد',
-          notesTitle: 'أربع عشرة رواية. خمسة عقود من الخيوط والأدلة.',
-          notesLede:
-            'من أول قضية لهيركول بوارو عام 1920 إلى منزل الحلم في «ليل بلا نهاية» عام 1967: رفّ يختصر مسيرة كريستي، مع تفاصيل كل طبعة وأسرار كل حكاية.',
-          note1Title: 'من هي أغاثا كريستي؟',
-          note1Text: 'طفولة في توركواي، وحرب عالمية أولى، وأسبوع اختفاء غامض، وزواج بعالم آثار، وست وستون رواية بوليسية.',
-          note1Link: 'اقرأ سيرتها',
-          note2Title: 'الجورنال: أخبار من زمنها',
-          note2Text: 'قصاصات صحفية عن صدور رواياتها، وافتتاح «المصيدة»، والأوسمة التي نالتها بين 1920 و1976.',
-          note2Link: 'تصفّح الجورنال',
-          note3Title: 'اطلب نسختك',
-          note3Text: 'أضف الكتب إلى سلتك، وأكد الطلب بالدفع عند الاستلام أو التحويل البنكي. شحن مجاني فوق 75$.',
-          note3Link: 'شحن مجاني للطلبات فوق 75$',
-          classicsTitle: 'ابدأ برواية كلاسيكية',
-          deckNote: 'الأسعار بالدولار الأمريكي · الدفع عند الاستلام أو تحويل بنكي'
-        }
-      : {
-          kicker: 'AGATHA CHRISTIE · 1890 — 1976',
-          heroLede: 'Fourteen novels from the golden age of the detective story. Drag the shelf, open a cover, order your copy.',
-          notesKicker: 'THE GOLDEN AGE ON ONE SHELF',
-          notesTitle: 'Fourteen novels. Five decades of clues.',
-          notesLede:
-            'From Hercule Poirot’s first case in 1920 to a dream house in 1967: one shelf that spans five decades of Christie’s career, with the story behind every edition.',
-          note1Title: 'Who was Agatha Christie?',
-          note1Text: 'A Torquay childhood, the First World War, a vanished week, an archaeologist husband and sixty-six detective novels.',
-          note1Link: 'Read her story',
-          note2Title: 'The Journal: news from her lifetime',
-          note2Text: 'Clippings on first editions, the opening of The Mousetrap and the honours she received between 1920 and 1976.',
-          note2Link: 'Browse the Journal',
-          note3Title: 'Order your copy',
-          note3Text: 'Add books to your list and confirm with pay-on-delivery or bank transfer. Free shipping over $75.',
-          note3Link: 'Free shipping on orders over $75',
-          classicsTitle: 'Start with a classic',
-          deckNote: 'Prices in US dollars · Pay on delivery or bank transfer'
-        };
+  const copy = {
+    kicker: 'AGATHA CHRISTIE · 1890 — 1976',
+    heroLede: 'Fourteen novels from the golden age of the detective story. Drag the shelf, open a cover, order your copy.',
+    notesKicker: 'THE GOLDEN AGE ON ONE SHELF',
+    notesTitle: 'Fourteen novels. Five decades of clues.',
+    notesLede:
+      'From Hercule Poirot’s first case in 1920 to a dream house in 1967: one shelf that spans five decades of Christie’s career, with the story behind every edition.',
+    note1Title: 'Who was Agatha Christie?',
+    note1Text: 'A Torquay childhood, the First World War, a vanished week, an archaeologist husband and sixty-six detective novels.',
+    note1Link: 'Read her story',
+    note2Title: 'The Journal: news from her lifetime',
+    note2Text: 'Clippings on first editions, the opening of The Mousetrap and the honours she received between 1920 and 1976.',
+    note2Link: 'Browse the Journal',
+    note3Title: 'Order your copy',
+    note3Text: 'Add books to your list and confirm with pay-on-delivery or bank transfer. Free shipping over $75.',
+    note3Link: 'Free shipping on orders over $75',
+    classicsTitle: 'Start with a classic',
+    deckNote: 'Prices in US dollars · Pay on delivery or bank transfer'
+  };
 
   return (
     <div className="home" data-lang={lang}>
@@ -511,6 +542,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
           onKeyDown={onKeyDown}
           onMouseLeave={() => {
             hoveredRef.current = null;
+            hidePreview(0);
           }}
         >
           <div
@@ -526,11 +558,14 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
                 }}
                 className="shelf-tape"
                 onClick={() => onTapeClick(v)}
-                onPointerEnter={() => {
+                onPointerEnter={e => {
                   hoveredRef.current = v;
+                  if (e.pointerType === 'touch') return;
+                  showPreview(v, e.currentTarget);
                 }}
                 onPointerLeave={() => {
                   if (hoveredRef.current === v) hoveredRef.current = null;
+                  hidePreview(90);
                 }}
                 aria-label={`${titleOf(b, lang)} — ${tt('viewBook')}`}
                 tabIndex={-1}
@@ -716,11 +751,10 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          style={coverVars(getCoverStyle(book.cover_style)) as CSSProperties}
         >
           <div className="detail-bg" aria-hidden="true">
-            <span className="detail-watermark" lang="ar" dir="rtl">
-              كريستي
-            </span>
+            <span className="detail-watermark">CHRISTIE</span>
             <span className="detail-dots" />
           </div>
 
@@ -780,11 +814,6 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
                 <span>{book.year}</span>
               </p>
               <h2 className="detail-title">{title}</h2>
-              {altTitle && (
-                <p className="detail-alt" lang={lang === 'en' ? 'ar' : 'en'} dir={lang === 'en' ? 'rtl' : 'ltr'}>
-                  {altTitle}
-                </p>
-              )}
               <p className="detail-synopsis">{synopsis}</p>
 
               <dl className="detail-meta">
@@ -874,6 +903,35 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {preview && previewBook && (
+        <div
+          key={previewBook.id}
+          className="shelf-preview"
+          style={{ left: preview.left, top: preview.top, ...coverVars(getCoverStyle(previewBook.cover_style)) } as CSSProperties}
+          aria-hidden="true"
+        >
+          <div className="shelf-preview-cover">
+            <BookCover
+              title={previewBook.title_en}
+              styleId={previewBook.cover_style}
+              series={previewBook.series_en}
+              year={previewBook.year}
+            />
+          </div>
+          <div className="shelf-preview-info">
+            <span className="shelf-preview-kicker">
+              {previewBook.series_en} · {previewBook.year}
+            </span>
+            <strong>{previewBook.title_en}</strong>
+            <p>{previewBook.synopsis_en}</p>
+            <span className="shelf-preview-foot">
+              <b>{money(previewBook.price)}</b>
+              <em>Click to open ↗</em>
+            </span>
+          </div>
         </div>
       )}
     </div>

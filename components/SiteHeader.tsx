@@ -8,7 +8,7 @@ import { UI, type UIKey } from '@/lib/i18n';
 import { BrandLogo } from './BrandLogo';
 
 export function SiteHeader() {
-  const { lang, toggleLang } = useLang();
+  const { lang } = useLang();
   const { count, openCart } = useCart();
   const pathname = usePathname();
   const tt = (key: UIKey) => UI[lang][key];
@@ -33,13 +33,6 @@ export function SiteHeader() {
         </nav>
 
         <div className="head-actions">
-          <button type="button" className="lang-btn" onClick={toggleLang} aria-label={tt('switchLangAria')}>
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3c2.7 2.6 4 5.6 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.6-4-9s1.3-6.4 4-9Z" />
-            </svg>
-            <span>{tt('switchLang')}</span>
-          </button>
           <button
             type="button"
             className="cart-btn"

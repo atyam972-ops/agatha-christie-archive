@@ -18,17 +18,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#ECE8E0'
+  themeColor: '#0A0D17',
+  colorScheme: 'dark'
 };
-
-const langInit = `(function(){try{var l=localStorage.getItem('ca_lang');if(l==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl';document.documentElement.dataset.lang='ar';}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" dir="ltr" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: langInit }} />
-      </head>
+    <html lang="en" dir="ltr">
       <body>
         <LangProvider>{children}</LangProvider>
       </body>

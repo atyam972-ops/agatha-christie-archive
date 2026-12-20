@@ -226,7 +226,7 @@ export function AdminBookModal({
                   lang="ar"
                   value={form.series_ar}
                   onChange={e => set('series_ar', e.target.value)}
-                  placeholder="هيركول بوارو · 10"
+                  placeholder="Hercule Poirot · 10"
                   maxLength={120}
                 />
               </label>
