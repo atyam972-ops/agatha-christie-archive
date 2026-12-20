@@ -1,0 +1,10 @@
+node_modules
+.next
+freebuff-sites-build
+.open-next
+.wrangler
+shots
+cache
+local.db
+local.db-*
+*.tsbuildinfo
