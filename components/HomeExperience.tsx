@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { gsap } from 'gsap';
 import { BookCover, BookSpine } from './BookCover';
 import { useLang } from './LangProvider';
 import { useCart } from './CartProvider';
@@ -45,26 +46,36 @@ function seriesOf(book: Book, lang: 'en' | 'ar'): string {
   return lang === 'ar' ? book.series_ar || book.series_en : book.series_en;
 }
 
-type DragState = { x: number; t: number; moved: boolean };
+type DragState = { x: number; s: number; moved: boolean };
 
 const TIMELINE_YEARS = [1920, 1930, 1940, 1950, 1960, 1970];
 const START_AT_A_CLASSIC = ['orient-express', 'roger-ackroyd', 'and-then-there-were-none', 'death-on-the-nile'];
 const COPIES = 3;
 
-const TapeFaces = memo(function TapeFaces({ book, lang }: { book: Book; lang: 'en' | 'ar' }) {
+const TapeFaces = memo(function TapeFaces({
+  book,
+  lang,
+  withCover
+}: {
+  book: Book;
+  lang: 'en' | 'ar';
+  withCover: boolean;
+}) {
   return (
     <>
       <span className="shelf-face shelf-face-sp">
         <BookSpine title={book.title_en} styleId={book.cover_style} year={book.year} />
       </span>
-      <span className="shelf-face shelf-face-cv">
-        <BookCover
-          title={book.title_en}
-          styleId={book.cover_style}
-          series={lang === 'ar' ? book.series_ar : book.series_en}
-          year={book.year}
-        />
-      </span>
+      {withCover && (
+        <span className="shelf-face shelf-face-cv">
+          <BookCover
+            title={book.title_en}
+            styleId={book.cover_style}
+            series={lang === 'ar' ? book.series_ar : book.series_en}
+            year={book.year}
+          />
+        </span>
+      )}
     </>
   );
 });
@@ -94,8 +105,17 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   const tapeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const liftRef = useRef<number[]>([]);
 
-  const sRef = useRef(n + startIndex);
-  const tRef = useRef(n + startIndex);
+  const motionRef = useRef({ s: n + startIndex });
+  const introRef = useRef({ p: 1 });
+  const focusRef = useRef<number | null>(null);
+  const wheelTargetRef = useRef<number | null>(null);
+  const shelfRectRef = useRef({ cx: 720, cy: 450, halfW: 720, vw: 1440 });
+  const paintCacheRef = useRef<
+    Record<number, { vis: string; tf: string; z: string; sp: string; cv: string; gx: string; gy: string; op: string }>
+  >({});
+  const reduceRef = useRef(false);
+  const velocityRef = useRef(0);
+  const lastMoveRef = useRef({ x: 0, t: 0 });
   const activeRef = useRef(startIndex);
   const countRef = useRef(n);
   countRef.current = n;
@@ -105,7 +125,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   detailOpenRef.current = detailOpen;
 
   const draggingRef = useRef(false);
-  const dragStartRef = useRef<DragState>({ x: 0, t: 0, moved: false });
+  const dragStartRef = useRef<DragState>({ x: 0, s: 0, moved: false });
   const hoveredRef = useRef<number | null>(null);
   const mouseRef = useRef({ x: 0, y: 0, inside: false });
   const tiltRef = useRef({ x: 0, y: 0 });
@@ -154,113 +174,203 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  const focusIndex = useCallback((index: number) => {
-    const len = countRef.current;
-    if (len <= 0) return;
-    const target = mod(index, len);
-    const s = sRef.current;
-    const cur = mod(Math.round(s), len);
-    let diff = target - cur;
-    if (diff > len / 2) diff -= len;
-    if (diff < -len / 2) diff += len;
-    tRef.current = Math.round(s) + diff;
-    activeRef.current = target;
-    setActive(target);
+  // One GSAP-driven value (`motion.s`) is the single source of motion.
+  // Programmatic moves use explicit durations and eases; drag and wheel follow with a short ease.
+  const moveTo = useCallback((target: number, duration: number, ease = 'power3.out') => {
+    const m = motionRef.current;
+    gsap.killTweensOf(m);
+    if (reduceRef.current) {
+      m.s = target;
+      return;
+    }
+    gsap.to(m, { s: target, duration, ease, overwrite: true });
   }, []);
 
-  // Main spring + 3D render loop (same motion model as the film shelf).
+  const focusIndex = useCallback(
+    (index: number) => {
+      const len = countRef.current;
+      if (len <= 0) return;
+      const m = motionRef.current;
+      const target = mod(index, len);
+      const anchor = focusRef.current ?? Math.round(m.s);
+      const cur = mod(anchor, len);
+      let diff = target - cur;
+      if (diff > len / 2) diff -= len;
+      if (diff < -len / 2) diff += len;
+      const dest = anchor + diff;
+      focusRef.current = dest;
+      activeRef.current = target;
+      setActive(target);
+      if (diff === 0) {
+        moveTo(dest, 0.3, 'power2.out');
+        return;
+      }
+      const dist = Math.abs(diff);
+      if (dist <= 1) {
+        moveTo(dest, 0.6, 'power3.out');
+      } else {
+        moveTo(dest, clamp(0.44 + Math.sqrt(dist) * 0.085, 0.52, 0.95), 'power4.inOut');
+      }
+    },
+    [moveTo]
+  );
+
+  // Cache the shelf centre on resize / scroll so the frame loop never reads layout.
+  useEffect(() => {
+    const measure = () => {
+      const el = shelfRef.current;
+      if (!el) return;
+      const b = el.getBoundingClientRect();
+      shelfRectRef.current = {
+        cx: b.left + b.width / 2,
+        cy: b.top + b.height / 2,
+        halfW: b.width / 2,
+        vw: window.innerWidth
+      };
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure);
+    };
+  }, [dims]);
+
+  // Render loop: paints transforms and moving light from `motion.s`. No layout reads, no physics here.
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
 
     const tick = (now: number) => {
-      const dt = Math.min(50, now - last) / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
 
       const g = geomRef.current;
       const tot = totalRef.current;
       const len = countRef.current;
+      const m = motionRef.current;
 
-      if (tot > 0 && len > 0) {
-        let s = sRef.current;
-        let T = tRef.current;
-        const k = draggingRef.current ? 26 : 10.5;
-        s += (T - s) * (1 - Math.exp(-k * dt));
-        if (Math.abs(T - s) < 1e-4) s = T;
+      if (tot > 0 && len > 0 && !detailOpenRef.current) {
+        const s = m.s;
 
-        if (s > tot * 1.5) {
-          s -= tot;
-          T -= tot;
-        } else if (s < -tot * 0.5) {
-          s += tot;
-          T += tot;
+        if (focusRef.current !== null && Math.abs(s - focusRef.current) < 0.02) {
+          focusRef.current = null;
         }
-        sRef.current = s;
-        tRef.current = T;
-
-        const newActive = mod(Math.round(s), len);
-        if (newActive !== activeRef.current) {
-          activeRef.current = newActive;
-          setActive(newActive);
+        const activeNow = mod(Math.round(focusRef.current ?? s), len);
+        if (activeNow !== activeRef.current) {
+          activeRef.current = activeNow;
+          setActive(activeNow);
         }
 
-        const rect = shelfRef.current?.getBoundingClientRect();
-        const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-        const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+        const r0 = shelfRectRef.current;
         const mx = mouseRef.current.x;
         const my = mouseRef.current.y;
+        const halfW = r0.halfW || window.innerWidth / 2;
+        const settled = focusRef.current === null && Math.abs(s - Math.round(s)) < 0.04;
         const onCover =
           mouseRef.current.inside &&
           !detailOpenRef.current &&
-          Math.abs(T - s) < 0.3 &&
-          Math.abs(mx - centerX) <= 0.55 * g.d &&
-          Math.abs(my - centerY) <= 0.55 * g.H;
+          settled &&
+          Math.abs(mx - r0.cx) <= 0.58 * g.d &&
+          Math.abs(my - r0.cy) <= 0.58 * g.H;
 
         let targetTiltY = 0;
         let targetTiltX = 0;
         if (mouseRef.current.inside) {
           if (onCover) {
-            targetTiltY = ((mx - centerX) / (0.55 * g.d)) * 9;
-            targetTiltX = -((my - centerY) / (g.H / 2)) * 6;
+            targetTiltY = clamp(((mx - r0.cx) / (0.58 * g.d)) * 7, -7, 7);
+            targetTiltX = clamp(-((my - r0.cy) / (0.58 * g.H)) * 4.5, -4.5, 4.5);
           } else {
-            targetTiltY = ((mx - centerX) / window.innerWidth) * 5;
+            targetTiltY = clamp(((mx - r0.cx) / Math.max(1, r0.vw)) * 3, -3, 3);
           }
         }
         const tilt = tiltRef.current;
-        tilt.x += (targetTiltX - tilt.x) * (1 - Math.exp(-12 * dt));
-        tilt.y += (targetTiltY - tilt.y) * (1 - Math.exp(-12 * dt));
+        const tiltK = 1 - Math.exp(-(onCover ? 9 : 6) * dt);
+        tilt.x += (targetTiltX - tilt.x) * tiltK;
+        tilt.y += (targetTiltY - tilt.y) * tiltK;
 
-        const halfW = (rect?.width ?? window.innerWidth) / 2;
+        const ip = reduceRef.current ? 1 : introRef.current.p;
         const lifts = liftRef.current;
+        const slot = g.ws + g.gap;
+        const bendAmp = g.d - g.ws + 1.6 * g.gap;
+        const lightX = (40 - tilt.y * 5.2).toFixed(1) + '%';
+        const lightY = (28 - tilt.x * 5.2).toFixed(1) + '%';
+
+        const cache = paintCacheRef.current;
+        const hide = (el: HTMLDivElement, v: number) => {
+          if (cache[v]?.vis === 'h') return;
+          el.style.visibility = 'hidden';
+          (cache[v] ??= { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' }).vis = 'h';
+        };
 
         for (let v = 0; v < tot; v++) {
           const el = tapeRefs.current[v];
           if (!el) continue;
           const r = wrapR(v - s, tot);
-          const x = r * (g.ws + g.gap) + (g.d - g.ws + 1.6 * g.gap) * bend(r);
-
-          if (Math.abs(x) > halfW + 1.5 * g.d) {
-            el.style.visibility = 'hidden';
+          const ar = Math.abs(r);
+          if (ar > 12) {
+            hide(el, v);
             continue;
           }
-          el.style.visibility = 'visible';
+          const x = r * slot + bendAmp * bend(r);
+          if (Math.abs(x) > halfW + 1.4 * g.d) {
+            hide(el, v);
+            continue;
+          }
 
-          const hovered = hoveredRef.current === v && Math.abs(r) > 0.5;
+          const hovered = hoveredRef.current === v && ar > 0.5;
           const prevLift = lifts[v] ?? 0;
-          const lift = prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-20 * dt));
+          const lift = prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-18 * dt));
           lifts[v] = lift;
 
-          const o = smoothstep(1 - Math.abs(r));
-          const rotY = -90 * o + tilt.y * o;
+          const o = smoothstep(1 - ar);
+          const enter = ip >= 1 ? 1 : smoothstep(clamp((ip - ar * 0.03) / 0.64, 0, 1));
+          const rotY = -90 * o + tilt.y * o - (1 - enter) * 52 * o;
           const rotX = tilt.x * o;
-          const rotZ = -4.5 * o;
           const tz = o * 0.2 * g.H;
-          const ty = -o * 0.025 * g.H - lift * 0.045 * g.H;
+          const ty = -o * 0.025 * g.H - lift * 0.045 * g.H + (1 - enter) * 0.09 * g.H;
 
-          el.style.transform = `translate3d(${x.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateZ(${rotZ.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-          el.style.zIndex = String(Math.round(100 - Math.abs(r) * 4));
-          el.style.setProperty('--shade-sp', (o * 0.55).toFixed(3));
-          el.style.setProperty('--shade-cv', ((1 - o) * 0.5).toFixed(3));
+          const tf = `translate3d(${x.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+          const z = String(Math.round(100 - ar * 4));
+          const op = enter < 1 ? enter.toFixed(3) : '';
+          const sp = (0.05 + o * 0.5).toFixed(3);
+          const cv = ((1 - o) * 0.45).toFixed(3);
+
+          let c = cache[v];
+          if (!c) c = cache[v] = { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' };
+          if (c.vis !== 'v') {
+            el.style.visibility = 'visible';
+            c.vis = 'v';
+          }
+          if (c.tf !== tf) {
+            el.style.transform = tf;
+            c.tf = tf;
+          }
+          if (c.z !== z) {
+            el.style.zIndex = z;
+            c.z = z;
+          }
+          if (c.op !== op) {
+            el.style.opacity = op;
+            c.op = op;
+          }
+          if (c.sp !== sp) {
+            el.style.setProperty('--shade-sp', sp);
+            c.sp = sp;
+          }
+          if (c.cv !== cv) {
+            el.style.setProperty('--shade-cv', cv);
+            c.cv = cv;
+          }
+          if (c.gx !== lightX) {
+            el.style.setProperty('--gx', lightX);
+            c.gx = lightX;
+          }
+          if (c.gy !== lightY) {
+            el.style.setProperty('--gy', lightY);
+            c.gy = lightY;
+          }
         }
       }
 
@@ -271,6 +381,29 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     return () => cancelAnimationFrame(raf);
   }, []);
 
+  // Intro: one GSAP timeline choreographs the shelf settle and the copy reveal.
+  useEffect(() => {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    reduceRef.current = reduce;
+    if (reduce) {
+      introRef.current.p = 1;
+      return;
+    }
+    introRef.current.p = 0;
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+    tl.addLabel('shelf', 0)
+      .to(introRef.current, { p: 1, duration: 1.0, ease: 'power2.out' }, 'shelf')
+      .from('.hero-copy .kicker', { opacity: 0, y: 8, duration: 0.5 }, 'shelf')
+      .from('.hero-lede', { opacity: 0, y: 10, duration: 0.6 }, 'shelf+=0.06')
+      .from('.shelf-arrow', { opacity: 0, y: 6, duration: 0.45, stagger: 0.07 }, 'shelf+=0.32')
+      .from('.caption-main', { opacity: 0, y: 12, duration: 0.55 }, 'shelf+=0.34')
+      .from('.caption-actions', { opacity: 0, y: 10, duration: 0.55 }, 'shelf+=0.42')
+      .from('.timeline', { opacity: 0, y: 8, duration: 0.6 }, 'shelf+=0.5');
+    return () => {
+      tl.kill();
+    };
+  }, []);
+
   // Pointer tracking, drag and release.
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -278,25 +411,46 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       mouseRef.current.y = e.clientY;
       mouseRef.current.inside = true;
       if (!draggingRef.current) return;
-      const dx = e.clientX - dragStartRef.current.x;
-      if (Math.abs(dx) > 5) dragStartRef.current.moved = true;
-      if (!dragStartRef.current.moved) return;
+      const ds = dragStartRef.current;
+      const dx = e.clientX - ds.x;
+      if (Math.abs(dx) > 4) ds.moved = true;
+      if (!ds.moved) return;
       const g = geomRef.current;
-      tRef.current = dragStartRef.current.t - dx / (g.ws + g.gap);
+      const m = motionRef.current;
+      focusRef.current = null;
+      wheelTargetRef.current = null;
+      gsap.to(m, { s: ds.s - dx / (g.ws + g.gap), duration: 0.16, ease: 'power2.out', overwrite: true });
+      const prev = lastMoveRef.current;
+      const now = e.timeStamp || performance.now();
+      if (now > prev.t) {
+        const vel = (e.clientX - prev.x) / (now - prev.t);
+        velocityRef.current = velocityRef.current * 0.6 + vel * 0.4;
+        lastMoveRef.current = { x: e.clientX, t: now };
+      }
     };
     const finish = (cancelled: boolean) => {
       if (!draggingRef.current) return;
       draggingRef.current = false;
       setDragging(false);
-      const moved = dragStartRef.current.moved;
-      tRef.current = Math.round(tRef.current);
-      if (moved && !cancelled) {
-        suppressRef.current = true;
-        if (suppressTimer.current) window.clearTimeout(suppressTimer.current);
-        suppressTimer.current = window.setTimeout(() => {
-          suppressRef.current = false;
-        }, 120);
+      const ds = dragStartRef.current;
+      if (!ds.moved) return;
+      suppressRef.current = true;
+      if (suppressTimer.current) window.clearTimeout(suppressTimer.current);
+      suppressTimer.current = window.setTimeout(() => {
+        suppressRef.current = false;
+      }, 140);
+      const m = motionRef.current;
+      const g = geomRef.current;
+      const base = Math.round(m.s);
+      let target = base;
+      if (!cancelled && Math.abs(velocityRef.current) > 0.2) {
+        const shift = clamp((-velocityRef.current * 150) / (g.ws + g.gap), -1, 1);
+        if (shift > 0.32) target = base + 1;
+        else if (shift < -0.32) target = base - 1;
       }
+      focusRef.current = null;
+      velocityRef.current = 0;
+      moveTo(target, cancelled ? 0.4 : 0.62, cancelled ? 'power2.out' : 'back.out(1.08)');
     };
     const onUp = () => finish(false);
     const onCancel = () => finish(true);
@@ -351,7 +505,13 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   function step(dir: number) {
     if (n === 0) return;
     hidePreview(0);
-    tRef.current = Math.round(tRef.current) + dir;
+    const anchor = focusRef.current ?? Math.round(motionRef.current.s);
+    const dest = anchor + dir;
+    const target = mod(dest, n);
+    focusRef.current = dest;
+    activeRef.current = target;
+    setActive(target);
+    moveTo(dest, 0.62, 'power3.out');
   }
 
   function showPreview(v: number, el: HTMLElement) {
@@ -359,7 +519,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     const tot = totalRef.current;
     if (len <= 0 || tot <= 0 || draggingRef.current || detailOpenRef.current) return;
     if (window.innerWidth < 860) return;
-    const r = wrapR(v - sRef.current, tot);
+    const r = wrapR(v - motionRef.current.s, tot);
     const isActive = Math.abs(r) < 0.5;
     const face = el.querySelector<HTMLElement>(isActive ? '.shelf-face-cv' : '.shelf-face-sp');
     if (!face) return;
@@ -408,13 +568,21 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     hidePreview(0);
     const len = countRef.current;
     const tot = totalRef.current;
+    const m = motionRef.current;
     if (len <= 0 || tot <= 0) return;
-    const r = wrapR(v - sRef.current, tot);
-    if (Math.abs(r) < 0.5) {
+    const rNow = wrapR(v - m.s, tot);
+    if (Math.abs(rNow) < 0.5) {
       openDetailFor(mod(v, len));
-    } else {
-      tRef.current = Math.round(tRef.current + r);
+      return;
     }
+    const anchor = focusRef.current ?? Math.round(m.s);
+    const r = wrapR(v - anchor, tot);
+    const dest = anchor + Math.round(r);
+    const target = mod(dest, len);
+    focusRef.current = dest;
+    activeRef.current = target;
+    setActive(target);
+    moveTo(dest, clamp(0.38 + Math.sqrt(Math.max(1, Math.abs(dest - anchor))) * 0.09, 0.45, 0.8), 'power3.out');
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -423,9 +591,15 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     const target = e.target as HTMLElement;
     if (target.closest('.shelf-arrow')) return;
     hidePreview(0);
+    const m = motionRef.current;
+    gsap.killTweensOf(m);
+    if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
+    wheelTargetRef.current = null;
+    velocityRef.current = 0;
+    lastMoveRef.current = { x: e.clientX, t: e.timeStamp || performance.now() };
     draggingRef.current = true;
     setDragging(true);
-    dragStartRef.current = { x: e.clientX, t: tRef.current, moved: false };
+    dragStartRef.current = { x: e.clientX, s: m.s, moved: false };
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -445,11 +619,18 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 8) return;
     hidePreview(0);
     const g = geomRef.current;
-    tRef.current += (e.deltaX / (g.ws + g.gap)) * 0.5;
+    const m = motionRef.current;
+    const base = wheelTargetRef.current ?? focusRef.current ?? Math.round(m.s);
+    focusRef.current = null;
+    const next = base + (e.deltaX / (g.ws + g.gap)) * 0.5;
+    wheelTargetRef.current = next;
+    gsap.to(m, { s: next, duration: 0.35, ease: 'power2.out', overwrite: true });
     if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
     wheelTimer.current = window.setTimeout(() => {
-      tRef.current = Math.round(tRef.current);
-    }, 160);
+      const dest = Math.round(wheelTargetRef.current ?? m.s);
+      wheelTargetRef.current = null;
+      moveTo(dest, 0.5, 'power3.out');
+    }, 170);
   }
 
   function orderBook(b: Book) {
@@ -508,6 +689,26 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     deckNote: 'Prices in US dollars · Pay on delivery or bank transfer'
   };
 
+  // Static resting transforms for the server render (and first paint) so the shelf never flashes stacked.
+  const restStyles = useMemo(() => {
+    const out: CSSProperties[] = [];
+    const s0 = n + startIndex;
+    const slot = geom.ws + geom.gap;
+    const bendAmp = geom.d - geom.ws + 1.6 * geom.gap;
+    for (let v = 0; v < total; v++) {
+      const r = wrapR(v - s0, total);
+      const x = r * slot + bendAmp * bend(r);
+      const o = smoothstep(1 - Math.abs(r));
+      out.push({
+        transform: `translate3d(${x.toFixed(1)}px, ${(-o * 0.025 * geom.H).toFixed(1)}px, ${(o * 0.2 * geom.H).toFixed(1)}px) rotateY(${(-90 * o).toFixed(2)}deg)`,
+        zIndex: Math.round(100 - Math.abs(r) * 4),
+        '--shade-sp': (0.05 + o * 0.5).toFixed(3),
+        '--shade-cv': ((1 - o) * 0.45).toFixed(3)
+      } as CSSProperties);
+    }
+    return out;
+  }, [n, startIndex, total, geom]);
+
   return (
     <div className="home" data-lang={lang}>
       <section className="hero" id="shelf" aria-label={tt('shelfAria')}>
@@ -549,30 +750,36 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
             className="shelf-3d"
             style={{ '--H': `${geom.H}px`, '--ws': `${geom.ws}px`, '--d': `${geom.d}px` } as CSSProperties}
           >
-            {tapes.map(({ v, book: b }) => (
-              <div
-                role="button"
-                key={v}
-                ref={el => {
-                  tapeRefs.current[v] = el;
-                }}
-                className="shelf-tape"
-                onClick={() => onTapeClick(v)}
-                onPointerEnter={e => {
-                  hoveredRef.current = v;
-                  if (e.pointerType === 'touch') return;
-                  showPreview(v, e.currentTarget);
-                }}
-                onPointerLeave={() => {
-                  if (hoveredRef.current === v) hoveredRef.current = null;
-                  hidePreview(90);
-                }}
-                aria-label={`${titleOf(b, lang)} — ${tt('viewBook')}`}
-                tabIndex={-1}
-              >
-                <TapeFaces book={b} lang={lang} />
-              </div>
-            ))}
+            {tapes.map(({ v, book: b }) => {
+              const idx = mod(v, n);
+              const gapToActive = Math.min(Math.abs(idx - active), n - Math.abs(idx - active));
+              const withCover = gapToActive <= 1;
+              return (
+                <div
+                  role="button"
+                  key={v}
+                  ref={el => {
+                    tapeRefs.current[v] = el;
+                  }}
+                  className="shelf-tape"
+                  style={restStyles[v]}
+                  onClick={() => onTapeClick(v)}
+                  onPointerEnter={e => {
+                    hoveredRef.current = v;
+                    if (e.pointerType === 'touch') return;
+                    showPreview(v, e.currentTarget);
+                  }}
+                  onPointerLeave={() => {
+                    if (hoveredRef.current === v) hoveredRef.current = null;
+                    hidePreview(90);
+                  }}
+                  aria-label={`${titleOf(b, lang)} — ${tt('viewBook')}`}
+                  tabIndex={-1}
+                >
+                  <TapeFaces book={b} lang={lang} withCover={withCover} />
+                </div>
+              );
+            })}
           </div>
 
           <button
@@ -790,6 +997,8 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
               <div className="detail-cover-stage">
                 <span className="detail-blot" aria-hidden="true" />
                 <div className="detail-book">
+                  <span className="detail-book-spine" aria-hidden="true" />
+                  <span className="detail-book-pages" aria-hidden="true" />
                   <BookCover
                     title={book.title_en}
                     styleId={book.cover_style}

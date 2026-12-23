@@ -498,6 +498,7 @@ export function BookCover({ title, styleId, series, year }: CoverProps) {
           <Motif motif={style.motif} />
         </svg>
       </div>
+      <span className="bc-pages" aria-hidden="true" />
       <div className="bc-band bc-band-top">
         <span className="bc-author">AGATHA CHRISTIE</span>
       </div>
@@ -513,6 +514,7 @@ export function BookCover({ title, styleId, series, year }: CoverProps) {
       </div>
       <div className="bc-grain" />
       <div className="bc-sheen" />
+      <div className="bc-glare" />
     </div>
   );
 }
@@ -523,12 +525,14 @@ export function BookSpine({ title, styleId, year }: { title: string; styleId?: s
   return (
     <div className="book-spine" data-style={style.id} style={vars} dir="ltr" aria-hidden="true">
       <span className="bs-band bs-band-top" />
+      <span className="bs-cap bs-cap-top" />
       <span className="bs-author">AGATHA CHRISTIE</span>
       <span className="bs-title">{title}</span>
       <span className="bs-foot">
         <span>{year ?? ''}</span>
         <span className="bs-mark">CA</span>
       </span>
+      <span className="bs-cap bs-cap-bottom" />
       <span className="bs-band bs-band-bottom" />
     </div>
   );
