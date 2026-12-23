@@ -7399,3 +7399,135 @@ html[lang='ar'] .more-clips strong {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   pointer-events: none;
 }
+
+/* ---------- film-archive shelf: arc depth, mask captions, cover-grown sheet ---------- */
+.shelf-viewport {
+  perspective: 1400px;
+}
+.shelf-glow {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + var(--H, 400px) * 0.47);
+  bottom: auto;
+  z-index: 0;
+  width: min(96vw, calc(var(--H, 400px) * 3.6));
+  height: calc(var(--H, 400px) * 0.26);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 40%, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.22) 55%, transparent 72%);
+  filter: none;
+  pointer-events: none;
+}
+.shelf-ring {
+  position: absolute;
+  left: calc(50% - var(--d, 200px) / 2 - 6px);
+  top: calc(50% + var(--H, 400px) * 0.36);
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--cobalt);
+  border-radius: 50%;
+  background: rgba(10, 13, 23, 0.82);
+  color: var(--cobalt);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0);
+  will-change: transform, opacity;
+}
+@media (hover: none) {
+  .shelf-ring {
+    display: none;
+  }
+}
+
+/* caption swap: mask slide, no fades */
+.caption-text h2,
+.caption-text p {
+  animation: none;
+}
+.caption-text .swap-line {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.caption-text .swap-item {
+  display: block;
+}
+.caption-text .swap-in {
+  animation: swapIn 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.caption-text .swap-out {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  animation: swapOut 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.caption-text p .swap-item {
+  color: var(--muted);
+}
+@keyframes swapIn {
+  from {
+    transform: translateY(calc(var(--sd, 1) * 105%));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes swapOut {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(var(--sd, 1) * -105%));
+  }
+}
+
+/* timeline: the dot is driven by the loop, so no CSS transition on left */
+.tl-marker {
+  transition: none;
+}
+
+/* detail sheet grows out of the cover, then the content rises in */
+.book-detail {
+  clip-path: inset(var(--ct, 0px) var(--cr, 0px) var(--cb, 100%) var(--cl, 0px) round 8px);
+  transition: clip-path 0.85s cubic-bezier(0.76, 0, 0.18, 1), visibility 0s 0.85s;
+}
+.book-detail[data-open='true'] {
+  clip-path: inset(0px 0px 0px 0px round 0px);
+  transition: clip-path 1.05s cubic-bezier(0.76, 0, 0.18, 1), visibility 0s;
+}
+.book-detail[data-open='true'] .detail-inner {
+  animation: detailIn 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) 0.42s both;
+}
+.book-detail[data-open='true'] .detail-top {
+  animation: detailTopIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s both;
+}
+@keyframes detailTopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caption-text .swap-in,
+  .caption-text .swap-out {
+    animation-duration: 1ms;
+  }
+  .book-detail,
+  .book-detail[data-open='true'] {
+    transition-duration: 1ms;
+  }
+  .book-detail[data-open='true'] .detail-inner,
+  .book-detail[data-open='true'] .detail-top {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+  }
+}

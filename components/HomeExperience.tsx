@@ -46,7 +46,7 @@ function seriesOf(book: Book, lang: 'en' | 'ar'): string {
   return lang === 'ar' ? book.series_ar || book.series_en : book.series_en;
 }
 
-type DragState = { x: number; s: number; moved: boolean };
+type DragState = { x: number; T: number; moved: boolean };
 
 const TIMELINE_YEARS = [1920, 1930, 1940, 1950, 1960, 1970];
 const START_AT_A_CLASSIC = ['orient-express', 'roger-ackroyd', 'and-then-there-were-none', 'death-on-the-nile'];
@@ -80,6 +80,39 @@ const TapeFaces = memo(function TapeFaces({
   );
 });
 
+// Caption line that swaps with a mask slide (film archive behaviour): the new line rises in while the old one slides out.
+function SwapLine({ text, dir }: { text: string; dir: number }) {
+  const [state, setState] = useState<{ cur: string; prev: string | null; dir: number; n: number }>({
+    cur: text,
+    prev: null,
+    dir: 1,
+    n: 0
+  });
+
+  useEffect(() => {
+    setState(st => (st.cur === text ? st : { cur: text, prev: st.cur, dir: dir || 1, n: st.n + 1 }));
+  }, [text, dir]);
+
+  useEffect(() => {
+    if (!state.prev) return;
+    const t = window.setTimeout(() => setState(st => (st.prev ? { ...st, prev: null } : st)), 680);
+    return () => window.clearTimeout(t);
+  }, [state.prev, state.n]);
+
+  return (
+    <span className="swap-line" style={{ '--sd': state.dir } as CSSProperties}>
+      {state.prev !== null && (
+        <span key={`p${state.n}`} className="swap-item swap-out" aria-hidden="true">
+          {state.prev}
+        </span>
+      )}
+      <span key={`c${state.n}`} className="swap-item swap-in">
+        {state.cur}
+      </span>
+    </span>
+  );
+}
+
 export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   const books = initialBooks;
   const { lang } = useLang();
@@ -105,18 +138,21 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   const tapeRefs = useRef<(HTMLDivElement | null)[]>([]);
   const liftRef = useRef<number[]>([]);
 
-  const motionRef = useRef({ s: n + startIndex });
+  const motionRef = useRef({ s: n + startIndex, T: n + startIndex });
   const introRef = useRef({ p: 1 });
-  const focusRef = useRef<number | null>(null);
-  const wheelTargetRef = useRef<number | null>(null);
   const shelfRectRef = useRef({ cx: 720, cy: 450, halfW: 720, vw: 1440 });
   const paintCacheRef = useRef<
     Record<number, { vis: string; tf: string; z: string; sp: string; cv: string; gx: string; gy: string; op: string }>
   >({});
   const reduceRef = useRef(false);
-  const velocityRef = useRef(0);
-  const lastMoveRef = useRef({ x: 0, t: 0 });
   const activeRef = useRef(startIndex);
+  const yearsRef = useRef<number[]>([]);
+  yearsRef.current = books.map(b => b.year);
+  const dotRef = useRef({ y: books[startIndex]?.year ?? 1920, lastPct: '' });
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const ringRef = useRef<HTMLSpanElement>(null);
+  const ringCacheRef = useRef('');
+  const captionDirRef = useRef(1);
   const countRef = useRef(n);
   countRef.current = n;
   const totalRef = useRef(total);
@@ -125,7 +161,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   detailOpenRef.current = detailOpen;
 
   const draggingRef = useRef(false);
-  const dragStartRef = useRef<DragState>({ x: 0, s: 0, moved: false });
+  const dragStartRef = useRef<DragState>({ x: 0, T: 0, moved: false });
   const hoveredRef = useRef<number | null>(null);
   const mouseRef = useRef({ x: 0, y: 0, inside: false });
   const tiltRef = useRef({ x: 0, y: 0 });
@@ -147,13 +183,25 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     }, delay);
   }, []);
 
+  // Arc shelf geometry, ported from the film archive: books stand on a curved arc
+  // that recedes into depth, shrinking and sinking toward both edges.
   const geom = useMemo(() => {
     const mobile = dims.vw < 720;
     const H = mobile ? Math.min(dims.vw * 0.6, dims.vh * 0.4) : Math.min(dims.vh * 0.46, dims.vw * 0.31);
     const ws = H * (142 / 840);
     const d = H * (2 / 3);
-    const gap = H * 0.03;
-    return { mobile, H, ws, d, gap };
+    const gap = H * 0.035;
+    const U = H * (mobile ? 1.05 : 1.3);
+    const P = 1400;
+    // XS[i] = screen-space x of an arc length u = i * 2px (integral of scl(u) = 1 / (1 + (|u|/U)^1.6)).
+    const XS: number[] = [0];
+    const du = 2;
+    for (let u = du; u <= 3 * U + du; u += du) {
+      const a = 1 / (1 + Math.pow((u - du) / U, 1.6));
+      const b = 1 / (1 + Math.pow(u / U, 1.6));
+      XS.push(XS[XS.length - 1] + (a + b) * 0.5 * du);
+    }
+    return { mobile, H, ws, d, gap, U, P, XS };
   }, [dims]);
 
   const geomRef = useRef(geom);
@@ -174,46 +222,19 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // One GSAP-driven value (`motion.s`) is the single source of motion.
-  // Programmatic moves use explicit durations and eases; drag and wheel follow with a short ease.
-  const moveTo = useCallback((target: number, duration: number, ease = 'power3.out') => {
+  // Motion is the film-archive spring: a target `T` is set here, the frame loop eases `s` toward it.
+  const focusIndex = useCallback((index: number) => {
+    const len = countRef.current;
+    if (len <= 0) return;
     const m = motionRef.current;
-    gsap.killTweensOf(m);
-    if (reduceRef.current) {
-      m.s = target;
-      return;
-    }
-    gsap.to(m, { s: target, duration, ease, overwrite: true });
+    const target = mod(index, len);
+    const anchor = Math.round(m.T);
+    const cur = mod(anchor, len);
+    let diff = target - cur;
+    if (diff > len / 2) diff -= len;
+    if (diff < -len / 2) diff += len;
+    m.T = anchor + diff;
   }, []);
-
-  const focusIndex = useCallback(
-    (index: number) => {
-      const len = countRef.current;
-      if (len <= 0) return;
-      const m = motionRef.current;
-      const target = mod(index, len);
-      const anchor = focusRef.current ?? Math.round(m.s);
-      const cur = mod(anchor, len);
-      let diff = target - cur;
-      if (diff > len / 2) diff -= len;
-      if (diff < -len / 2) diff += len;
-      const dest = anchor + diff;
-      focusRef.current = dest;
-      activeRef.current = target;
-      setActive(target);
-      if (diff === 0) {
-        moveTo(dest, 0.3, 'power2.out');
-        return;
-      }
-      const dist = Math.abs(diff);
-      if (dist <= 1) {
-        moveTo(dest, 0.6, 'power3.out');
-      } else {
-        moveTo(dest, clamp(0.44 + Math.sqrt(dist) * 0.085, 0.52, 0.95), 'power4.inOut');
-      }
-    },
-    [moveTo]
-  );
 
   // Cache the shelf centre on resize / scroll so the frame loop never reads layout.
   useEffect(() => {
@@ -237,7 +258,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     };
   }, [dims]);
 
-  // Render loop: paints transforms and moving light from `motion.s`. No layout reads, no physics here.
+  // Render loop: film-archive spring + curved-arc projection. No layout reads in here.
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
@@ -251,125 +272,185 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       const len = countRef.current;
       const m = motionRef.current;
 
-      if (tot > 0 && len > 0 && !detailOpenRef.current) {
+      if (tot > 0 && len > 0) {
+        const reduce = reduceRef.current;
+        // Spring: k = 5.2 for every move, 18 while dragging. Instant with reduced motion.
+        if (reduce) {
+          m.s = m.T;
+        } else {
+          const kSpring = draggingRef.current ? 18 : 5.2;
+          m.s += (m.T - m.s) * (1 - Math.exp(-kSpring * dt));
+          if (Math.abs(m.T - m.s) < 1e-4) m.s = m.T;
+        }
+        // Shift by whole loops once we drift away from zero.
+        if (m.s > tot * 1.5) {
+          m.s -= tot;
+          m.T -= tot;
+        } else if (m.s < -tot * 0.5) {
+          m.s += tot;
+          m.T += tot;
+        }
+
         const s = m.s;
+        const Tt = m.T;
 
-        if (focusRef.current !== null && Math.abs(s - focusRef.current) < 0.02) {
-          focusRef.current = null;
-        }
-        const activeNow = mod(Math.round(focusRef.current ?? s), len);
-        if (activeNow !== activeRef.current) {
-          activeRef.current = activeNow;
-          setActive(activeNow);
-        }
-
-        const r0 = shelfRectRef.current;
-        const mx = mouseRef.current.x;
-        const my = mouseRef.current.y;
-        const halfW = r0.halfW || window.innerWidth / 2;
-        const settled = focusRef.current === null && Math.abs(s - Math.round(s)) < 0.04;
-        const onCover =
-          mouseRef.current.inside &&
-          !detailOpenRef.current &&
-          settled &&
-          Math.abs(mx - r0.cx) <= 0.58 * g.d &&
-          Math.abs(my - r0.cy) <= 0.58 * g.H;
-
-        let targetTiltY = 0;
-        let targetTiltX = 0;
-        if (mouseRef.current.inside) {
-          if (onCover) {
-            targetTiltY = clamp(((mx - r0.cx) / (0.58 * g.d)) * 7, -7, 7);
-            targetTiltX = clamp(-((my - r0.cy) / (0.58 * g.H)) * 4.5, -4.5, 4.5);
-          } else {
-            targetTiltY = clamp(((mx - r0.cx) / Math.max(1, r0.vw)) * 3, -3, 3);
-          }
-        }
-        const tilt = tiltRef.current;
-        const tiltK = 1 - Math.exp(-(onCover ? 9 : 6) * dt);
-        tilt.x += (targetTiltX - tilt.x) * tiltK;
-        tilt.y += (targetTiltY - tilt.y) * tiltK;
-
-        const ip = reduceRef.current ? 1 : introRef.current.p;
-        const lifts = liftRef.current;
-        const slot = g.ws + g.gap;
-        const bendAmp = g.d - g.ws + 1.6 * g.gap;
-        const lightX = (40 - tilt.y * 5.2).toFixed(1) + '%';
-        const lightY = (28 - tilt.x * 5.2).toFixed(1) + '%';
-
-        const cache = paintCacheRef.current;
-        const hide = (el: HTMLDivElement, v: number) => {
-          if (cache[v]?.vis === 'h') return;
-          el.style.visibility = 'hidden';
-          (cache[v] ??= { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' }).vis = 'h';
-        };
-
-        for (let v = 0; v < tot; v++) {
-          const el = tapeRefs.current[v];
-          if (!el) continue;
-          const r = wrapR(v - s, tot);
-          const ar = Math.abs(r);
-          if (ar > 12) {
-            hide(el, v);
-            continue;
-          }
-          const x = r * slot + bendAmp * bend(r);
-          if (Math.abs(x) > halfW + 1.4 * g.d) {
-            hide(el, v);
-            continue;
+        if (!detailOpenRef.current) {
+          const activeNow = mod(Math.round(s), len);
+          if (activeNow !== activeRef.current) {
+            captionDirRef.current = Math.sign(Tt - s) || 1;
+            activeRef.current = activeNow;
+            setActive(activeNow);
           }
 
-          const hovered = hoveredRef.current === v && ar > 0.5;
-          const prevLift = lifts[v] ?? 0;
-          const lift = prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-18 * dt));
-          lifts[v] = lift;
+          const r0 = shelfRectRef.current;
+          const mx = mouseRef.current.x;
+          const my = mouseRef.current.y;
+          const vw = r0.vw || window.innerWidth;
+          const halfW = r0.halfW || vw / 2;
+          const settled = Math.abs(Tt - s) < 0.3;
+          const onCover =
+            mouseRef.current.inside &&
+            settled &&
+            Math.abs(mx - r0.cx) <= 0.55 * g.d &&
+            Math.abs(my - r0.cy) <= 0.55 * g.H;
 
-          const o = smoothstep(1 - ar);
-          const enter = ip >= 1 ? 1 : smoothstep(clamp((ip - ar * 0.03) / 0.64, 0, 1));
-          const rotY = -90 * o + tilt.y * o - (1 - enter) * 52 * o;
-          const rotX = tilt.x * o;
-          const tz = o * 0.2 * g.H;
-          const ty = -o * 0.025 * g.H - lift * 0.045 * g.H + (1 - enter) * 0.09 * g.H;
+          let targetTiltY = 0;
+          let targetTiltX = 0;
+          if (mouseRef.current.inside) {
+            if (onCover) {
+              targetTiltY = clamp(((mx - r0.cx) / (0.55 * g.d)) * 8, -8, 8);
+              targetTiltX = clamp(-((my - r0.cy) / (g.H / 2)) * 5, -5, 5);
+            } else {
+              targetTiltY = ((mx - r0.cx) / vw) * 4;
+            }
+          }
+          const tilt = tiltRef.current;
+          const tiltK = 1 - Math.exp(-7 * dt);
+          tilt.x += (targetTiltX - tilt.x) * tiltK;
+          tilt.y += (targetTiltY - tilt.y) * tiltK;
 
-          const tf = `translate3d(${x.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-          const z = String(Math.round(100 - ar * 4));
-          const op = enter < 1 ? enter.toFixed(3) : '';
-          const sp = (0.05 + o * 0.5).toFixed(3);
-          const cv = ((1 - o) * 0.45).toFixed(3);
+          const ip = reduce ? 1 : introRef.current.p;
+          const lifts = liftRef.current;
+          const slot = g.ws + g.gap;
+          const bendAmp = g.d - g.ws + 1.4 * g.gap;
+          const U = g.U;
+          const xsMax = g.XS.length - 1;
+          const lightX = (40 - tilt.y * 5.6).toFixed(1) + '%';
+          const lightY = (28 - tilt.x * 5.6).toFixed(1) + '%';
 
-          let c = cache[v];
-          if (!c) c = cache[v] = { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' };
-          if (c.vis !== 'v') {
-            el.style.visibility = 'visible';
-            c.vis = 'v';
+          const cache = paintCacheRef.current;
+          const hide = (el: HTMLDivElement, v: number) => {
+            if (cache[v]?.vis === 'h') return;
+            el.style.visibility = 'hidden';
+            (cache[v] ??= { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' }).vis = 'h';
+          };
+
+          // Play ring on the cover's lower-left corner (film archive detail).
+          const ringS = smoothstep(Math.max(0, 1 - Math.abs(Tt - s) * 3));
+          const rEl = ringRef.current;
+          if (rEl) {
+            const rv = ringS.toFixed(3);
+            if (ringCacheRef.current !== rv) {
+              rEl.style.transform = `scale(${rv})`;
+              rEl.style.opacity = ringS > 0.01 ? '1' : '0';
+              ringCacheRef.current = rv;
+            }
           }
-          if (c.tf !== tf) {
-            el.style.transform = tf;
-            c.tf = tf;
+
+          for (let v = 0; v < tot; v++) {
+            const el = tapeRefs.current[v];
+            if (!el) continue;
+            const r = wrapR(v - s, tot);
+            const ar = Math.abs(r);
+            const o = smoothstep(Math.max(0, 1 - ar));
+            const u = r * slot + bendAmp * bend(r);
+            const au = Math.abs(u);
+            if (au > U * 1.95) {
+              hide(el, v);
+              continue;
+            }
+            const xr = au / U;
+            const sc = 1 / (1 + Math.pow(xr, 1.6));
+            const k = 1 / sc;
+            const xsc = Math.sign(u) * g.XS[Math.min(xsMax, Math.floor(au / 2))];
+            if (Math.abs(xsc) > halfW + g.d) {
+              hide(el, v);
+              continue;
+            }
+
+            const hovered = hoveredRef.current === v && ar > 0.5;
+            const prevLift = lifts[v] ?? 0;
+            const lift = reduce ? (hovered ? 1 : 0) : prevLift + ((hovered ? 1 : 0) - prevLift) * (1 - Math.exp(-12 * dt));
+            lifts[v] = lift;
+
+            const enter = ip >= 1 ? 1 : smoothstep(clamp((ip - ar * 0.03) / 0.64, 0, 1));
+            const z = g.P * (1 - k) + o * g.H * 0.1;
+            const x = xsc * k;
+            const y = (g.H * 0.5 * (1 - sc) * 0.42 + o * g.H * 0.012 - lift * g.H * 0.05) * k + (1 - enter) * 0.09 * g.H;
+            const rotY = Math.sign(u) * Math.min(1, xr) * 26 * (1 - o) - 90 * o + tilt.y * o - (1 - enter) * 52 * o;
+            const rotX = tilt.x * o;
+
+            const tf = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+            const zi = String(Math.round(3000 + z));
+            const op = enter < 1 ? enter.toFixed(3) : '';
+            const sp = Math.min(0.6, o * 0.55 + (1 - sc) * 0.32).toFixed(3);
+            const cv = ((1 - o) * 0.82).toFixed(3);
+
+            let c = cache[v];
+            if (!c) c = cache[v] = { vis: '', tf: '', z: '', sp: '', cv: '', gx: '', gy: '', op: '' };
+            if (c.vis !== 'v') {
+              el.style.visibility = 'visible';
+              c.vis = 'v';
+            }
+            if (c.tf !== tf) {
+              el.style.transform = tf;
+              c.tf = tf;
+            }
+            if (c.z !== zi) {
+              el.style.zIndex = zi;
+              c.z = zi;
+            }
+            if (c.op !== op) {
+              el.style.opacity = op;
+              c.op = op;
+            }
+            if (c.sp !== sp) {
+              el.style.setProperty('--shade-sp', sp);
+              c.sp = sp;
+            }
+            if (c.cv !== cv) {
+              el.style.setProperty('--shade-cv', cv);
+              c.cv = cv;
+            }
+            if (c.gx !== lightX) {
+              el.style.setProperty('--gx', lightX);
+              c.gx = lightX;
+            }
+            if (c.gy !== lightY) {
+              el.style.setProperty('--gy', lightY);
+              c.gy = lightY;
+            }
           }
-          if (c.z !== z) {
-            el.style.zIndex = z;
-            c.z = z;
+
+          // Timeline dot: glide the year between the two books either side of s.
+          const years = yearsRef.current;
+          const fl = Math.floor(s);
+          const frac = s - fl;
+          let yA = years[mod(fl, len)] ?? 0;
+          let yB = years[mod(fl + 1, len)] ?? yA;
+          if (Math.abs(yB - yA) > 25) {
+            if (frac < 0.5) yB = yA;
+            else yA = yB;
           }
-          if (c.op !== op) {
-            el.style.opacity = op;
-            c.op = op;
-          }
-          if (c.sp !== sp) {
-            el.style.setProperty('--shade-sp', sp);
-            c.sp = sp;
-          }
-          if (c.cv !== cv) {
-            el.style.setProperty('--shade-cv', cv);
-            c.cv = cv;
-          }
-          if (c.gx !== lightX) {
-            el.style.setProperty('--gx', lightX);
-            c.gx = lightX;
-          }
-          if (c.gy !== lightY) {
-            el.style.setProperty('--gy', lightY);
-            c.gy = lightY;
+          const targetYear = yA + (yB - yA) * frac;
+          const dot = dotRef.current;
+          if (reduce || Math.abs(targetYear - dot.y) > 6) dot.y = targetYear;
+          else dot.y += (targetYear - dot.y) * (1 - Math.exp(-14 * dt));
+          const pct = clamp(((dot.y - 1920) / 50) * 100, 0, 100).toFixed(2) + '%';
+          const mk = markerRef.current;
+          if (mk && (dot.lastPct !== pct)) {
+            mk.style.left = pct;
+            dot.lastPct = pct;
           }
         }
       }
@@ -416,17 +497,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       if (Math.abs(dx) > 4) ds.moved = true;
       if (!ds.moved) return;
       const g = geomRef.current;
-      const m = motionRef.current;
-      focusRef.current = null;
-      wheelTargetRef.current = null;
-      gsap.to(m, { s: ds.s - dx / (g.ws + g.gap), duration: 0.16, ease: 'power2.out', overwrite: true });
-      const prev = lastMoveRef.current;
-      const now = e.timeStamp || performance.now();
-      if (now > prev.t) {
-        const vel = (e.clientX - prev.x) / (now - prev.t);
-        velocityRef.current = velocityRef.current * 0.6 + vel * 0.4;
-        lastMoveRef.current = { x: e.clientX, t: now };
-      }
+      motionRef.current.T = ds.T - dx / (g.ws + g.gap);
     };
     const finish = (cancelled: boolean) => {
       if (!draggingRef.current) return;
@@ -439,18 +510,8 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       suppressTimer.current = window.setTimeout(() => {
         suppressRef.current = false;
       }, 140);
-      const m = motionRef.current;
-      const g = geomRef.current;
-      const base = Math.round(m.s);
-      let target = base;
-      if (!cancelled && Math.abs(velocityRef.current) > 0.2) {
-        const shift = clamp((-velocityRef.current * 150) / (g.ws + g.gap), -1, 1);
-        if (shift > 0.32) target = base + 1;
-        else if (shift < -0.32) target = base - 1;
-      }
-      focusRef.current = null;
-      velocityRef.current = 0;
-      moveTo(target, cancelled ? 0.4 : 0.62, cancelled ? 'power2.out' : 'back.out(1.08)');
+      // Release snaps to the nearest book; the spring does the settle.
+      if (!cancelled) motionRef.current.T = Math.round(motionRef.current.T);
     };
     const onUp = () => finish(false);
     const onCancel = () => finish(true);
@@ -481,11 +542,9 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
       if (e.key === 'Escape') {
         setDetailOpen(false);
       } else if (e.key === 'ArrowRight') {
-        focusIndex(activeRef.current + 1);
-        requestAnimationFrame(() => detailRef.current?.scrollTo({ top: 0 }));
+        goDetail(1);
       } else if (e.key === 'ArrowLeft') {
-        focusIndex(activeRef.current - 1);
-        requestAnimationFrame(() => detailRef.current?.scrollTo({ top: 0 }));
+        goDetail(-1);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -505,13 +564,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   function step(dir: number) {
     if (n === 0) return;
     hidePreview(0);
-    const anchor = focusRef.current ?? Math.round(motionRef.current.s);
-    const dest = anchor + dir;
-    const target = mod(dest, n);
-    focusRef.current = dest;
-    activeRef.current = target;
-    setActive(target);
-    moveTo(dest, 0.62, 'power3.out');
+    motionRef.current.T = Math.round(motionRef.current.T) + dir;
   }
 
   function showPreview(v: number, el: HTMLElement) {
@@ -552,14 +605,48 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     requestAnimationFrame(() => detailRef.current?.scrollTo({ top: 0 }));
   }
 
+  // Aim the detail sheet's clip-path at the active cover, so the sheet grows out of it.
+  function coverRectVars(index: number) {
+    const el = detailRef.current;
+    if (!el) return;
+    const len = countRef.current;
+    const tot = totalRef.current;
+    const anchor = Math.round(motionRef.current.s);
+    let diff = mod(index, len) - mod(anchor, len);
+    if (diff > len / 2) diff -= len;
+    if (diff < -len / 2) diff += len;
+    const targetV = mod(anchor + diff, tot);
+    const centerV = mod(anchor, tot);
+    const face =
+      tapeRefs.current[targetV]?.querySelector<HTMLElement>('.shelf-face-cv') ??
+      tapeRefs.current[centerV]?.querySelector<HTMLElement>('.shelf-face-cv');
+    if (!face) return;
+    const b = face.getBoundingClientRect();
+    el.style.setProperty('--ct', Math.max(0, b.top).toFixed(1) + 'px');
+    el.style.setProperty('--cr', Math.max(0, window.innerWidth - b.right).toFixed(1) + 'px');
+    el.style.setProperty('--cb', Math.max(0, window.innerHeight - b.bottom).toFixed(1) + 'px');
+    el.style.setProperty('--cl', Math.max(0, b.left).toFixed(1) + 'px');
+  }
+
+  function snapTo(index: number) {
+    focusIndex(index);
+    const m = motionRef.current;
+    m.s = m.T;
+    activeRef.current = mod(index, n);
+  }
+
   function goDetail(dir: number) {
-    focusIndex(activeRef.current + dir);
+    snapTo(activeRef.current + dir);
+    setActive(activeRef.current);
     scrollDetailTop();
   }
 
   function openDetailFor(index: number) {
     hidePreview(0);
-    focusIndex(index);
+    snapTo(index);
+    activeRef.current = mod(index, n);
+    setActive(mod(index, n));
+    coverRectVars(index);
     setDetailOpen(true);
   }
 
@@ -570,19 +657,12 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     const tot = totalRef.current;
     const m = motionRef.current;
     if (len <= 0 || tot <= 0) return;
-    const rNow = wrapR(v - m.s, tot);
-    if (Math.abs(rNow) < 0.5) {
+    const r = wrapR(v - m.s, tot);
+    if (Math.abs(r) < 0.5) {
       openDetailFor(mod(v, len));
-      return;
+    } else {
+      m.T = Math.round(m.T + r);
     }
-    const anchor = focusRef.current ?? Math.round(m.s);
-    const r = wrapR(v - anchor, tot);
-    const dest = anchor + Math.round(r);
-    const target = mod(dest, len);
-    focusRef.current = dest;
-    activeRef.current = target;
-    setActive(target);
-    moveTo(dest, clamp(0.38 + Math.sqrt(Math.max(1, Math.abs(dest - anchor))) * 0.09, 0.45, 0.8), 'power3.out');
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -591,15 +671,10 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     const target = e.target as HTMLElement;
     if (target.closest('.shelf-arrow')) return;
     hidePreview(0);
-    const m = motionRef.current;
-    gsap.killTweensOf(m);
     if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
-    wheelTargetRef.current = null;
-    velocityRef.current = 0;
-    lastMoveRef.current = { x: e.clientX, t: e.timeStamp || performance.now() };
     draggingRef.current = true;
     setDragging(true);
-    dragStartRef.current = { x: e.clientX, s: m.s, moved: false };
+    dragStartRef.current = { x: e.clientX, T: motionRef.current.T, moved: false };
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
@@ -620,17 +695,11 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     hidePreview(0);
     const g = geomRef.current;
     const m = motionRef.current;
-    const base = wheelTargetRef.current ?? focusRef.current ?? Math.round(m.s);
-    focusRef.current = null;
-    const next = base + (e.deltaX / (g.ws + g.gap)) * 0.5;
-    wheelTargetRef.current = next;
-    gsap.to(m, { s: next, duration: 0.35, ease: 'power2.out', overwrite: true });
+    m.T += (e.deltaX / (g.ws + g.gap)) * 0.5;
     if (wheelTimer.current) window.clearTimeout(wheelTimer.current);
     wheelTimer.current = window.setTimeout(() => {
-      const dest = Math.round(wheelTargetRef.current ?? m.s);
-      wheelTargetRef.current = null;
-      moveTo(dest, 0.5, 'power3.out');
-    }, 170);
+      motionRef.current.T = Math.round(motionRef.current.T);
+    }, 160);
   }
 
   function orderBook(b: Book) {
@@ -639,13 +708,14 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
   }
 
   function closeDetail() {
+    coverRectVars(activeRef.current);
     setDetailOpen(false);
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
   }
 
-  const activeYearPct = book ? clamp(((book.year - 1920) / 50) * 100, 0, 100) : 0;
+  const restYearPct = clamp((((books[startIndex]?.year ?? 1920) - 1920) / 50) * 100, 0, 100);
 
   const stockPillClass = !book ? '' : book.stock <= 0 ? 'is-out' : book.stock <= 5 ? 'is-low' : 'is-in';
   const stockLabel = !book
@@ -694,16 +764,27 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
     const out: CSSProperties[] = [];
     const s0 = n + startIndex;
     const slot = geom.ws + geom.gap;
-    const bendAmp = geom.d - geom.ws + 1.6 * geom.gap;
+    const bendAmp = geom.d - geom.ws + 1.4 * geom.gap;
+    const U = geom.U;
     for (let v = 0; v < total; v++) {
       const r = wrapR(v - s0, total);
-      const x = r * slot + bendAmp * bend(r);
-      const o = smoothstep(1 - Math.abs(r));
+      const ar = Math.abs(r);
+      const o = smoothstep(Math.max(0, 1 - ar));
+      const u = r * slot + bendAmp * bend(r);
+      const au = Math.abs(u);
+      const xr = Math.min(au / U, 3.6);
+      const sc = 1 / (1 + Math.pow(xr, 1.6));
+      const k = 1 / sc;
+      const xsc = Math.sign(u) * geom.XS[Math.min(geom.XS.length - 1, Math.floor(au / 2))];
+      const z = geom.P * (1 - k) + o * geom.H * 0.1;
+      const x = xsc * k;
+      const y = (geom.H * 0.5 * (1 - sc) * 0.42 + o * geom.H * 0.012) * k;
+      const rotY = Math.sign(u) * Math.min(1, xr) * 26 * (1 - o) - 90 * o;
       out.push({
-        transform: `translate3d(${x.toFixed(1)}px, ${(-o * 0.025 * geom.H).toFixed(1)}px, ${(o * 0.2 * geom.H).toFixed(1)}px) rotateY(${(-90 * o).toFixed(2)}deg)`,
-        zIndex: Math.round(100 - Math.abs(r) * 4),
-        '--shade-sp': (0.05 + o * 0.5).toFixed(3),
-        '--shade-cv': ((1 - o) * 0.45).toFixed(3)
+        transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${rotY.toFixed(2)}deg)`,
+        zIndex: Math.round(3000 + z),
+        '--shade-sp': Math.min(0.6, o * 0.55 + (1 - sc) * 0.32).toFixed(3),
+        '--shade-cv': ((1 - o) * 0.82).toFixed(3)
       } as CSSProperties);
     }
     return out;
@@ -734,6 +815,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
         <div
           className="shelf-viewport"
           ref={shelfRef}
+          style={{ '--H': `${geom.H}px`, '--ws': `${geom.ws}px`, '--d': `${geom.d}px` } as CSSProperties}
           tabIndex={0}
           role="group"
           aria-label={tt('shelfAria')}
@@ -746,6 +828,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
             hidePreview(0);
           }}
         >
+          <span className="shelf-glow" aria-hidden="true" />
           <div
             className="shelf-3d"
             style={{ '--H': `${geom.H}px`, '--ws': `${geom.ws}px`, '--d': `${geom.d}px` } as CSSProperties}
@@ -808,10 +891,15 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
               <path d="M9.5 5.5L16 12l-6.5 6.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
+          <span className="shelf-ring" ref={ringRef} aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+              <path d="M8 5.2v13.6L19 12z" fill="currentColor" />
+            </svg>
+          </span>
         </div>
 
         {book && (
-          <div className="caption" key={book.id}>
+          <div className="caption">
             <div className="caption-main">
               <div className="caption-index" aria-hidden="true">
                 <span>{String(active + 1).padStart(2, '0')}</span>
@@ -819,9 +907,11 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
                 <span>{String(n).padStart(2, '0')}</span>
               </div>
               <div className="caption-text">
-                <h2>{title}</h2>
+                <h2>
+                  <SwapLine text={title} dir={captionDirRef.current} />
+                </h2>
                 <p>
-                  {series} <span>·</span> {book.year} <span>·</span> {money(book.price)}
+                  <SwapLine text={`${series} · ${book.year} · ${money(book.price)}`} dir={captionDirRef.current} />
                 </p>
               </div>
             </div>
@@ -871,7 +961,7 @@ export function HomeExperience({ initialBooks }: { initialBooks: Book[] }) {
                   <span />
                 </button>
               ))}
-              <span className="tl-marker" style={{ left: `${activeYearPct}%` }}>
+              <span className="tl-marker" ref={markerRef} style={{ left: `${restYearPct}%` }}>
                 <span>{book.year}</span>
               </span>
             </div>
